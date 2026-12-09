@@ -110,6 +110,59 @@ app.post('/auth/logout', async (req, res) => {
   res.json({ message: 'Logged out successfully' });
 });
 
+// Password reset
+app.post('/auth/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ error: 'Email obrigatório' });
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password`
+    });
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ message: 'Email de recuperação enviado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/auth/reset-password', async (req, res) => {
+  try {
+    const { password } = req.body;
+    if (!password) return res.status(400).json({ error: 'Nova senha obrigatória' });
+
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ message: 'Senha alterada com sucesso' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// User profile
+app.put('/users/me', requireAuth, async (req, res) => {
+  try {
+    const { full_name, avatar_url } = req.body;
+
+    const { data, error } = await req.db
+      .from('users')
+      .update({
+        full_name,
+        avatar_url,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', req.user.id)
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ user: data, message: 'Perfil atualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Pets routes
 app.get('/pets', async (req, res) => {
   try {
@@ -258,6 +311,73 @@ app.post('/health-records', requireAuth, async (req, res) => {
   }
 });
 
+app.put('/health-records/:id', requireAuth, async (req, res) => {
+  try {
+    const { data: petCheck } = await req.db
+      .from('health')
+      .select('pet_id')
+      .eq('id', req.params.id)
+      .single();
+
+    if (!petCheck) return res.status(404).json({ error: 'Registro não encontrado' });
+
+    const { data: pet } = await req.db
+      .from('pets')
+      .select('id')
+      .eq('id', petCheck.pet_id)
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (!pet) return res.status(403).json({ error: 'Acesso negado' });
+
+    const { data, error } = await req.db
+      .from('health')
+      .update({
+        ...req.body,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', req.params.id)
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ record: data, message: 'Registro atualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/health-records/:id', requireAuth, async (req, res) => {
+  try {
+    const { data: petCheck } = await req.db
+      .from('health')
+      .select('pet_id')
+      .eq('id', req.params.id)
+      .single();
+
+    if (!petCheck) return res.status(404).json({ error: 'Registro não encontrado' });
+
+    const { data: pet } = await req.db
+      .from('pets')
+      .select('id')
+      .eq('id', petCheck.pet_id)
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (!pet) return res.status(403).json({ error: 'Acesso negado' });
+
+    const { error } = await req.db
+      .from('health')
+      .delete()
+      .eq('id', req.params.id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ message: 'Registro excluído' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Reminders routes
 app.get('/reminders', requireAuth, async (req, res) => {
   try {
@@ -306,6 +426,73 @@ app.post('/reminders', requireAuth, async (req, res) => {
   }
 });
 
+app.put('/reminders/:id', requireAuth, async (req, res) => {
+  try {
+    const { data: remCheck } = await req.db
+      .from('reminders')
+      .select('pet_id')
+      .eq('id', req.params.id)
+      .single();
+
+    if (!remCheck) return res.status(404).json({ error: 'Lembrete não encontrado' });
+
+    const { data: pet } = await req.db
+      .from('pets')
+      .select('id')
+      .eq('id', remCheck.pet_id)
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (!pet) return res.status(403).json({ error: 'Acesso negado' });
+
+    const { data, error } = await req.db
+      .from('reminders')
+      .update({
+        ...req.body,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', req.params.id)
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ reminder: data, message: 'Lembrete atualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/reminders/:id', requireAuth, async (req, res) => {
+  try {
+    const { data: remCheck } = await req.db
+      .from('reminders')
+      .select('pet_id')
+      .eq('id', req.params.id)
+      .single();
+
+    if (!remCheck) return res.status(404).json({ error: 'Lembrete não encontrado' });
+
+    const { data: pet } = await req.db
+      .from('pets')
+      .select('id')
+      .eq('id', remCheck.pet_id)
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (!pet) return res.status(403).json({ error: 'Acesso negado' });
+
+    const { error } = await req.db
+      .from('reminders')
+      .delete()
+      .eq('id', req.params.id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ message: 'Lembrete excluído' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Groups/chats routes
 app.get('/groups', requireAuth, async (req, res) => {
   try {
@@ -345,6 +532,96 @@ app.post('/groups', requireAuth, async (req, res) => {
     });
 
     res.json({ group: data, message: 'Grupo criado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/groups/:id', requireAuth, async (req, res) => {
+  try {
+    const { name, description, type, is_active } = req.body;
+
+    const { data: group } = await req.db
+      .from('groups')
+      .select('admin_id')
+      .eq('id', req.params.id)
+      .single();
+
+    if (!group) return res.status(404).json({ error: 'Grupo não encontrado' });
+    if (group.admin_id !== req.user.id) return res.status(403).json({ error: 'Apenas admin pode editar' });
+
+    const { data, error } = await req.db
+      .from('groups')
+      .update({
+        name,
+        description,
+        type,
+        is_active,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', req.params.id)
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ group: data, message: 'Grupo atualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/groups/:id', requireAuth, async (req, res) => {
+  try {
+    const { data: group } = await req.db
+      .from('groups')
+      .select('admin_id')
+      .eq('id', req.params.id)
+      .single();
+
+    if (!group) return res.status(404).json({ error: 'Grupo não encontrado' });
+    if (group.admin_id !== req.user.id) return res.status(403).json({ error: 'Apenas admin pode excluir' });
+
+    const { error } = await req.db
+      .from('groups')
+      .delete()
+      .eq('id', req.params.id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ message: 'Grupo excluído' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/groups/:id/join', requireAuth, async (req, res) => {
+  try {
+    const { data, error } = await req.db
+      .from('group_members')
+      .insert({
+        group_id: req.params.id,
+        user_id: req.user.id,
+        role: 'member'
+      })
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ member: data, message: 'Entrou no grupo' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/groups/:id/leave', requireAuth, async (req, res) => {
+  try {
+    const { error } = await req.db
+      .from('group_members')
+      .delete()
+      .eq('group_id', req.params.id)
+      .eq('user_id', req.user.id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ message: 'Saiu do grupo' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -400,6 +677,77 @@ app.post('/lost-pets', requireAuth, async (req, res) => {
   }
 });
 
+app.put('/lost-pets/:id', requireAuth, async (req, res) => {
+  try {
+    const { title, description, kind, lat, lon, address, phone, status, image } = req.body;
+
+    const { data, error } = await req.db
+      .from('lost_pets')
+      .update({
+        title,
+        description,
+        kind,
+        lat,
+        lon,
+        address,
+        phone,
+        status,
+        image_url: image,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', req.params.id)
+      .eq('user_id', req.user.id)
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    if (!data) return res.status(404).json({ error: 'Aviso não encontrado' });
+    res.json({ lostPet: data, message: 'Aviso atualizado' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/lost-pets/:id', requireAuth, async (req, res) => {
+  try {
+    const { error } = await req.db
+      .from('lost_pets')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('user_id', req.user.id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    res.json({ message: 'Aviso excluído' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Image upload (Supabase Storage)
+app.post('/upload', requireAuth, async (req, res) => {
+  try {
+    const { file, bucket, path } = req.body;
+    if (!file || !bucket) return res.status(400).json({ error: 'file e bucket obrigatórios' });
+
+    const buffer = Buffer.from(file, 'base64');
+    const filePath = path || `${req.user.id}/${Date.now()}`;
+
+    const { data, error } = await req.db.storage
+      .from(bucket)
+      .upload(filePath, buffer, {
+        contentType: 'image/jpeg',
+        upsert: true
+      });
+
+    if (error) return res.status(400).json({ error: error.message });
+
+    const { data: urlData } = req.db.storage.from(bucket).getPublicUrl(filePath);
+    res.json({ url: urlData.publicUrl, path: data.path });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Export data route
 app.get('/export', requireAuth, async (req, res) => {
   try {
@@ -441,8 +789,10 @@ app.get('/export', requireAuth, async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`PetLink API running on port ${PORT}`);
+const HOST = process.env.HOST || '0.0.0.0';
+
+app.listen(PORT, HOST, () => {
+  console.log(`PetLink API running on ${HOST}:${PORT}`);
 });
 
 export default app;
